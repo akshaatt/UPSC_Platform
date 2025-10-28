@@ -31,6 +31,7 @@ export default function Reels() {
   const [likedLocal, setLikedLocal] = useState({});
   const [muted, setMuted] = useState(true);
   const [likeAnimation, setLikeAnimation] = useState(null);
+  const [pausedVideo, setPausedVideo] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const containerRef = useRef(null);
@@ -38,26 +39,26 @@ export default function Reels() {
   const observerRef = useRef(null);
 
   // ✅ Hide Navbar & Scrollbar
- useEffect(() => {
-  const navbar = document.querySelector("nav");
-  let originalDisplay = null;
+  useEffect(() => {
+    const navbar = document.querySelector("nav");
+    let originalDisplay = null;
 
-  if (navbar) {
-    originalDisplay = navbar.style.display || window.getComputedStyle(navbar).display;
-    navbar.style.display = "none";
-  }
-
-  // prevent scroll when reels open
-  document.body.style.overflow = "hidden";
-
-  return () => {
-    if (navbar && originalDisplay !== null) {
-      navbar.style.display = originalDisplay; // restore EXACT original display value
+    if (navbar) {
+      originalDisplay =
+        navbar.style.display || window.getComputedStyle(navbar).display;
+      navbar.style.display = "none";
     }
-    document.body.style.overflow = "auto";
-  };
-}, []);
 
+    // prevent scroll when reels open
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      if (navbar && originalDisplay !== null) {
+        navbar.style.display = originalDisplay;
+      }
+      document.body.style.overflow = "auto";
+    };
+  }, []);
 
   // ✅ Fetch Reels + Listen Live + Check User Likes
   useEffect(() => {
@@ -194,6 +195,23 @@ export default function Reels() {
     });
   };
 
+  // ✅ Tap-to-pause / play toggle
+  const handleVideoClick = (e, reel) => {
+    if (e.target.closest("button")) return;
+
+    const vid = videoRefs.current.get(reel.id);
+    if (!vid) return;
+
+    if (vid.paused) {
+      vid.play();
+      setPausedVideo(null);
+    } else {
+      vid.pause();
+      setPausedVideo(reel.id);
+      setTimeout(() => setPausedVideo(null), 800);
+    }
+  };
+
   // ✅ Scroll navigation
   const scrollReel = (dir) => {
     containerRef.current.scrollBy({
@@ -259,7 +277,8 @@ export default function Reels() {
               >
                 <motion.div
                   className="relative w-[400px] h-[90vh] rounded-3xl overflow-hidden shadow-2xl bg-black border-2 border-[#0090DE]/60"
-                  whileHover={{ scale: 1.01, boxShadow: "0px 0px 25px #0090DE80" }}
+                  whileHover={{ scale: 1.01, boxShadow: '0px 0px 25px #0090DE80' }}
+                  onClick={(e) => handleVideoClick(e, r)}
                 >
                   <video
                     ref={(el) => registerVideoRef(r.id, el)}
@@ -271,7 +290,34 @@ export default function Reels() {
                     preload="metadata"
                   />
 
-                  {/* 🔹 Heart Animation (spin + fly burst) */}
+                  {/* 🔹 Play Icon Overlay when paused */}
+                  {pausedVideo === r.id && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 flex items-center justify-center z-30"
+                    >
+                      <div className="bg-black/40 p-4 rounded-full">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          className="h-12 w-12 text-white"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M14.752 11.168l-5.197-2.598A1 1 0 008 9.468v5.064a1 1 0 001.555.832l5.197-2.598a1 1 0 000-1.768z"
+                          />
+                        </svg>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* 🔹 Heart Animation */}
                   <AnimatePresence>
                     {likeAnimation === r.id && (
                       <motion.div

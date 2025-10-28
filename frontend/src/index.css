@@ -227,3 +227,11 @@
   from { transform: translateY(0); }
   to { transform: translateY(-1000px); }
 }
+/* Hide scrollbar */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,6 +1,7 @@
-// src/components/SplashScreen.jsx — Final Stable Cinematic 6.5s Version
+// src/components/SplashScreen.jsx — Cinematic Video Background + Logo + Title + Tagline
 import React, { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import mapVideo from "../assets/india_political_map_clean.mp4"; // 🎥 your video file
 
 export default function SplashScreen({
   onFinish = () => {},
@@ -8,23 +9,20 @@ export default function SplashScreen({
   tagline = "Your one stop destination for all UPSC Affairs",
 }) {
   const [visible, setVisible] = useState(true);
-  const [phase, setPhase] = useState("intro"); // intro → hold → exit
+  const [phase, setPhase] = useState("intro");
   const timers = useRef([]);
 
-  // total = 6.5s
+  const logoDuration = 2500;
   const introDuration = 4000;
   const holdDuration = 1000;
   const exitDuration = 2800;
 
   useEffect(() => {
-    // clear any running timers
     timers.current.forEach(clearTimeout);
     timers.current = [];
 
     timers.current.push(setTimeout(() => setPhase("hold"), introDuration));
-    timers.current.push(
-      setTimeout(() => setPhase("exit"), introDuration + holdDuration)
-    );
+    timers.current.push(setTimeout(() => setPhase("exit"), introDuration + holdDuration));
     timers.current.push(
       setTimeout(() => {
         setVisible(false);
@@ -33,7 +31,7 @@ export default function SplashScreen({
     );
 
     return () => timers.current.forEach(clearTimeout);
-  }, []); // run once
+  }, []);
 
   const letterVariants = {
     hidden: { opacity: 0, y: 20, scale: 0.9 },
@@ -41,27 +39,8 @@ export default function SplashScreen({
       opacity: 1,
       y: 0,
       scale: 1,
-      transition: { delay: i * 0.07, duration: 0.35, ease: [0.25, 1, 0.5, 1] },
+      transition: { delay: i * 0.07 + 2.2, duration: 0.4, ease: [0.25, 1, 0.5, 1] },
     }),
-  };
-
-  const letterExitVariants = {
-    exit: (i) => {
-      const angle = (i / title.length) * Math.PI * 2;
-      const distance = 120 + Math.random() * 80;
-      return {
-        opacity: 0,
-        x: Math.cos(angle) * distance,
-        y: Math.sin(angle) * distance,
-        scale: 0.9,
-        rotate: (Math.random() - 0.5) * 40,
-        transition: {
-          duration: 1.1,
-          delay: i * 0.04,
-          ease: [0.22, 1, 0.36, 1],
-        },
-      };
-    },
   };
 
   const [particles, setParticles] = useState([]);
@@ -87,47 +66,36 @@ export default function SplashScreen({
           className="fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          style={{
-            background:
-              "radial-gradient(circle at center, #02030a 0%, #050913 45%, #000000 100%)",
-          }}
+          style={{ backgroundColor: "black" }}
         >
-          {/* Black Sun */}
-          <motion.div
-            className="absolute rounded-full"
-            style={{
-              width: 420,
-              height: 420,
-              background:
-                "radial-gradient(circle at center, rgba(3,3,7,1) 0%, rgba(2,3,6,1) 55%, rgba(2,3,5,0.95) 100%)",
-              boxShadow: "0 0 160px 32px rgba(3,6,18,0.45) inset",
-              zIndex: 1,
-            }}
-            animate={{
-              scale: [0.97, 1.02, 0.99],
-              transition: { duration: 2, repeat: Infinity, ease: "easeInOut" },
-            }}
+          {/* 🎥 Background Video */}
+          <video
+            src={mapVideo}
+            autoPlay
+            muted
+            loop
+            playsInline
+            className="absolute inset-0 w-full h-full object-cover opacity-50"
           />
 
-          {/* Blue Aura */}
+          {/* 🔵 Overlay Gradient */}
           <motion.div
-            className="absolute rounded-full"
-            style={{
-              width: 700,
-              height: 700,
-              background:
-                "radial-gradient(circle at 50% 50%, rgba(59,130,246,0.35) 0%, rgba(59,130,246,0.15) 25%, transparent 60%)",
-              filter: "blur(60px)",
-              zIndex: 0,
-            }}
-            animate={{
-              opacity: [0.6, 0.9, 0.6],
-              scale: [0.98, 1.04, 1],
-              transition: { duration: 3, repeat: Infinity, ease: "easeInOut" },
-            }}
+            className="absolute inset-0 bg-gradient-to-b from-[#00111a88] via-[#000000aa] to-[#000000ff]"
+            animate={{ opacity: [0.7, 0.9, 0.7] }}
+            transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
           />
 
-          {/* Title */}
+          {/* ⚡ Animated Logo */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 1, ease: "easeOut" }}
+            style={{ zIndex: 5 }}
+          >
+            
+          </motion.div>
+
+          {/* 🔠 Title */}
           <div
             style={{
               zIndex: 5,
@@ -135,15 +103,16 @@ export default function SplashScreen({
               justifyContent: "center",
               alignItems: "center",
               gap: 8,
+              marginTop: 20,
             }}
           >
             {title.split("").map((ch, i) => (
               <motion.span
                 key={i}
                 custom={i}
-                variants={phase === "exit" ? letterExitVariants : letterVariants}
+                variants={letterVariants}
                 initial="hidden"
-                animate={phase === "exit" ? "exit" : "visible"}
+                animate={phase === "exit" ? "hidden" : "visible"}
                 style={{
                   fontSize: "clamp(40px, 6vw, 90px)",
                   fontWeight: 800,
@@ -151,7 +120,7 @@ export default function SplashScreen({
                     "linear-gradient(90deg, #60a5fa 0%, #3b82f6 45%, #1d4ed8 100%)",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
-                  textShadow: "0 4px 24px rgba(59,130,246,0.3)",
+                  textShadow: "0 0 40px rgba(59,130,246,0.5)",
                 }}
               >
                 {ch}
@@ -159,13 +128,13 @@ export default function SplashScreen({
             ))}
           </div>
 
-          {/* Tagline */}
+          {/* 🪶 Tagline */}
           <motion.p
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={
               phase === "exit"
-                ? { opacity: 0, y: -8, transition: { duration: 0.6 } }
-                : { opacity: 1, y: 0, transition: { duration: 0.6, delay: 1 } }
+                ? { opacity: 0, y: -8, transition: { duration: 0.8 } }
+                : { opacity: 1, y: 0, transition: { duration: 0.8, delay: 3 } }
             }
             style={{
               marginTop: 18,
@@ -178,7 +147,7 @@ export default function SplashScreen({
             {tagline}
           </motion.p>
 
-          {/* Exit Particles */}
+          {/* ✨ Exit Particles */}
           {phase === "exit" &&
             particles.map((p) => (
               <motion.div
@@ -209,7 +178,7 @@ export default function SplashScreen({
               />
             ))}
 
-          {/* Fade Out Overlay */}
+          {/* 🌓 Fade Out Overlay */}
           {phase === "exit" && (
             <motion.div
               style={{

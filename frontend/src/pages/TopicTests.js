@@ -1,10 +1,8 @@
 // src/pages/TopicTests.js
-import React, { useEffect, useState } from "react";
+import React, { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { auth, db } from "../firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthProvider";
 
 const images = {
   prelims: "https://img.icons8.com/color/96/book.png",
@@ -19,8 +17,9 @@ const PLAN_LIMITS = {
 };
 
 export default function TopicTests() {
-  const [user, setUser] = useState(null);
-  const [plan, setPlan] = useState("lakshya");
+  console.log("🔁 TopicTests rendered at", new Date().toLocaleTimeString());
+
+  const { user, plan, loading: authLoading } = useAuth(); // ✅ Using global auth
   const [testsTaken, setTestsTaken] = useState({
     prelims: 0,
     csat: 0,
@@ -29,31 +28,18 @@ export default function TopicTests() {
   const [confirmTest, setConfirmTest] = useState(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (u) {
-        const userRef = doc(db, "users", u.uid);
-        onSnapshot(userRef, (snap) => {
-          if (snap.exists()) setPlan(snap.data().plan || "lakshya");
-          else setPlan("lakshya");
-        });
-      } else {
-        setPlan("lakshya");
-        setTestsTaken({ prelims: 0, csat: 0, mains: 0 });
-      }
-    });
+  // 🧮 Safe test remaining calculation
+  const getRemaining = useCallback(
+    (type) => {
+      const limit = PLAN_LIMITS[plan]?.[type];
+      if (limit === undefined) return 0;
+      if (limit === Infinity) return "Unlimited";
+      return Math.max(0, limit - (testsTaken[type] || 0));
+    },
+    [plan, testsTaken]
+  );
 
-    return () => unsubAuth();
-  }, []);
-
-  const getRemaining = (type) => {
-    const limit = PLAN_LIMITS[plan]?.[type];
-    if (limit === undefined) return 0;
-    if (limit === Infinity) return "Unlimited";
-    return Math.max(0, limit - (testsTaken[type] || 0));
-  };
-
+  // 🚀 Confirm start
   const handleConfirm = (type) => {
     if (!user) {
       alert("Please log in to attempt tests.");
@@ -66,15 +52,22 @@ export default function TopicTests() {
     setConfirmTest(type);
   };
 
+  // 🧩 Start test with plan limit check
   const startTest = (type) => {
     setConfirmTest(null);
     const limit = PLAN_LIMITS[plan]?.[type];
     const taken = testsTaken[type] || 0;
+
     if (limit !== Infinity && taken >= limit) {
       alert(`You have reached your ${plan} plan limit for ${type} tests.`);
       return;
     }
-    setTestsTaken((prev) => ({ ...prev, [type]: (prev[type] || 0) + 1 }));
+
+    setTestsTaken((prev) => ({
+      ...prev,
+      [type]: (prev[type] || 0) + 1,
+    }));
+
     if (type === "prelims") navigate("/prelims-tests");
     else if (type === "csat") navigate("/csat-tests");
     else if (type === "mains") navigate("/mains-tab");
@@ -92,7 +85,13 @@ export default function TopicTests() {
         Topic-wise Tests
       </h1>
 
-      {!user ? (
+      {/* ✅ Auth State Handling */}
+      {authLoading ? (
+        <div className="flex justify-center items-center h-40">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#00c3ff]" />
+          <p className="ml-3 text-[#00c3ff] text-sm">Loading account...</p>
+        </div>
+      ) : !user ? (
         <p className="text-center text-gray-400">Please login to access tests.</p>
       ) : !["safalta", "shikhar", "samarpan"].includes(plan) ? (
         <p className="text-center text-gray-400">
@@ -112,19 +111,17 @@ export default function TopicTests() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: i * 0.2 }}
                 whileHover={{ scale: 1.05, y: -8 }}
-                className="relative rounded-2xl shadow-[0_0_20px_#00c3ff44] border border-[#00c3ff33] 
+                className="relative rounded-2xl shadow-[0_0_20px_#00c3ff44] border border-[#00c3ff33]
                            bg-gradient-to-b from-[#0a0a0a] via-[#111827] to-[#0a0a0a] overflow-hidden"
               >
-                {/* Image + Title */}
                 <div className="p-6 text-center">
                   <img src={images[c.key]} alt={c.title} className="w-20 h-20 mx-auto mb-4" />
-                  <h2 className="text-xl font-bold text-[#00c3ff] drop-shadow-[0_0_6px_#00c3ff] mb-2">
+                  <h2 className="text-xl font-bold text-[#00c3ff] mb-2 drop-shadow-[0_0_6px_#00c3ff]">
                     {c.title}
                   </h2>
                   <p className="text-sm text-gray-400 mb-4">{c.desc}</p>
                 </div>
 
-                {/* Stats */}
                 <div className="px-6 pb-4 text-center">
                   <p className="text-sm text-gray-300">
                     Tests Taken: <span className="font-semibold text-[#00eaff]">{taken}</span>
@@ -139,7 +136,6 @@ export default function TopicTests() {
                   )}
                 </div>
 
-                {/* Button */}
                 <div className="px-6 pb-6 text-center">
                   <button
                     onClick={() => handleConfirm(c.key)}
@@ -155,7 +151,7 @@ export default function TopicTests() {
         </div>
       )}
 
-      {/* Confirmation Modal */}
+      {/* 🧩 Confirmation Modal */}
       <AnimatePresence>
         {confirmTest && (
           <motion.div
@@ -172,7 +168,7 @@ export default function TopicTests() {
               className="bg-[#0a0a0a] border border-[#00c3ff44] text-white 
                          rounded-2xl shadow-[0_0_25px_#00c3ff88] p-8 max-w-md text-center"
             >
-              <h3 className="text-xl font-bold text-[#00c3ff] drop-shadow-[0_0_8px_#00c3ff] mb-4">
+              <h3 className="text-xl font-bold text-[#00c3ff] mb-4 drop-shadow-[0_0_8px_#00c3ff]">
                 Do you want to proceed?
               </h3>
               <div className="mt-6 flex justify-center gap-4">

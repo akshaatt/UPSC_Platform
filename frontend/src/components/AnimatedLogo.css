@@ -1,0 +1,136 @@
+/* src/components/AnimatedLogo.css */
+
+.svg-logo-wrap {
+  display: inline-block;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Ensure svg scales crisply */
+.svg-logo {
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(0, 234, 255, 0.22));
+}
+
+/* All stroke parts use same animation timing (3s) - draw simultaneously */
+.stroke,
+.stroke-dot {
+  stroke: #00EAFF;
+  stroke-dasharray: 800;
+  stroke-dashoffset: 800;
+  animation: draw 3s linear forwards;
+  vector-effect: non-scaling-stroke;
+  /* make lines glow */
+  filter: drop-shadow(0 0 8px rgba(0, 234, 255, 0.9));
+}
+
+/* Slightly different for dots (make them appear quickly) */
+.stroke-dot {
+  stroke-width: 1;
+  fill: #00EAFF;
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: draw-dot 0.25s linear 2.9s forwards;
+  filter: drop-shadow(0 0 10px rgba(0, 234, 255, 0.95));
+  r: 0;
+}
+
+/* After draw completes, keep a steady glow, then subtle pulse (breathing) */
+.svg-logo-wrap .stroke,
+.svg-logo-wrap .stroke-dot {
+  animation-fill-mode: forwards;
+}
+
+/* Pulse timeline: starts after draw (3s) with slight delay */
+@keyframes pulseGlow {
+  0% {
+    filter: drop-shadow(0 0 8px rgba(0, 234, 255, 0.9));
+    opacity: 1;
+  }
+  50% {
+    filter: drop-shadow(0 0 20px rgba(0, 234, 255, 0.95));
+    opacity: 1;
+  }
+  100% {
+    filter: drop-shadow(0 0 8px rgba(0, 234, 255, 0.9));
+    opacity: 1;
+  }
+}
+
+/* Draw main strokes: 3s */
+@keyframes draw {
+  0% {
+    stroke-dashoffset: 800;
+    opacity: 1;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* Small dot animation */
+@keyframes draw-dot {
+  0% {
+    stroke-dashoffset: 20;
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Apply the pulsing glow after draw completes (start at 3s) */
+.stroke,
+.stroke-dot {
+  /* keep the drawn stroke visible after animation */
+  animation-delay: 0s;
+}
+
+/* Use an animation to start pulsing after draw finishes */
+.svg-logo-wrap .stroke,
+.svg-logo-wrap .stroke-dot {
+  /* start pulse after 3s (draw time) */
+  animation: draw 3s linear forwards, pulseGlow 2.6s ease-in-out 3s infinite;
+  /* above: draw runs 3s, then pulseGlow starts at 3s and repeats */
+}
+
+/* Make sure the arrowheads and corners look smooth */
+.stroke[stroke-linecap],
+.stroke[stroke-linejoin] {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Optional: slight scaling entrance for the whole logo */
+.svg-logo-wrap {
+  transform-origin: center;
+  animation: logoEntrance 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes logoEntrance {
+  0% {
+    transform: scale(0.88);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

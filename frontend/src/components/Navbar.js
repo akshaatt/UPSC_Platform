@@ -50,7 +50,17 @@ function Navbar() {
     return () => document.removeEventListener("click", closeDropdown);
   }, []);
 
-  const avatarSrc = user?.photoURL || userDoc?.photoURL || DEFAULT_AVATAR;
+  // 🔹 Avatar + Fallback Initials Helper
+  function getInitials(name, email) {
+    if (!name && !email) return "U";
+    const source = name || email || "";
+    const parts = source.trim().split(" ");
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return source.slice(0, 2).toUpperCase();
+  }
+
+  const avatarSrc = userDoc?.photoURL || user?.photoURL || null;
+  const initials = getInitials(userDoc?.name || user?.displayName, user?.email);
 
   // 🔹 Smooth scroll to section
   const scrollToSection = (id) => {
@@ -58,7 +68,6 @@ function Navbar() {
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     } else {
-      // If the user is on a different page, go home first
       navigate("/");
       setTimeout(() => {
         const section = document.getElementById(id);
@@ -79,14 +88,32 @@ function Navbar() {
   return (
     <nav className="bg-black shadow-md shadow-gray-800/40 fixed w-full top-0 z-50">
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-        {/* 🌟 Logo */}
-        <h1
-          className="text-2xl font-bold cursor-pointer"
-          style={{ color: "#0090DE" }}
+        
+        {/* 🌟 Logo + Brand Name */}
+        <div
           onClick={() => navigate("/")}
+          className="flex items-center gap-3 cursor-pointer group"
         >
-          Satyapath
-        </h1>
+          <motion.img
+            src="/logo.png" // ✅ place this file in your /public folder
+            alt="Satyapath Logo"
+            className="w-10 h-10 object-contain drop-shadow-[0_0_8px_#00eaff]"
+            whileHover={{ rotate: 10, scale: 1.1 }}
+            transition={{ type: "spring", stiffness: 250 }}
+          />
+          <motion.h1
+            className="text-2xl font-bold hidden sm:block"
+            style={{
+              background: "linear-gradient(90deg, #00eaff, #007bff)",
+              WebkitBackgroundClip: "text",
+              WebkitTextFillColor: "transparent",
+            }}
+            whileHover={{ opacity: [0.8, 1, 0.8] }}
+            transition={{ duration: 2, repeat: Infinity }}
+          >
+            Satyapath
+          </motion.h1>
+        </div>
 
         {/* 🔗 Navigation Links */}
         <div className="hidden md:flex space-x-8 text-white font-medium items-center">
@@ -140,14 +167,19 @@ function Navbar() {
               onClick={() => setDropdownOpen(!dropdownOpen)}
               className="flex items-center gap-2 text-white"
             >
-              <img
-                src={avatarSrc}
-                alt="avatar"
-                className="w-8 h-8 rounded-full object-cover border-2 border-white"
-                onError={(e) => {
-                  e.currentTarget.src = DEFAULT_AVATAR;
-                }}
-              />
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt="avatar"
+                  className="w-8 h-8 rounded-full object-cover border-2 border-white"
+                  onError={(e) => (e.currentTarget.src = DEFAULT_AVATAR)}
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 flex items-center justify-center text-white font-semibold border-2 border-white">
+                  {initials}
+                </div>
+              )}
+
               {user.displayName || userDoc?.firstName || "User"}
               <span>▼</span>
             </button>
@@ -170,7 +202,6 @@ function Navbar() {
                     </div>
                   )}
 
-              
                   <button
                     onClick={() => {
                       navigate("/profile");

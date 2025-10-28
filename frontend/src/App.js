@@ -8,8 +8,9 @@ import {
   useLocation,
 } from "react-router-dom";
 import { auth, db } from "./firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot, collection, query, orderBy, setDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
+import { useAuth } from "./context/AuthProvider"; // ✅ Use global auth context
 
 // Components
 import Navbar from "./components/Navbar";
@@ -32,7 +33,7 @@ import QueryResponsePopup from "./components/QueryResponsePopup";
 import Mentorship from "./components/Mentorship";
 import FloatingReelsButton from "./components/FloatingReelsButton";
 import SplashScreen from "./components/SplashScreen";
-import useDailyActiveTime from "./hooks/useDailyActiveTime";
+//import useDailyActiveTime from "./hooks/useDailyActiveTime";
 
 // Pages
 import Library from "./pages/Library";
@@ -76,8 +77,8 @@ function HomePage() {
       <div className="max-w-5xl mx-auto px-6 py-10 text-center text-gray-700 dark:text-gray-300">
         <h2 className="text-2xl font-bold mb-4">Welcome to Satyapath</h2>
         <p>
-          Explore study rooms, mentorship sessions, and access curated UPSC
-          materials. Start your journey today!
+          Explore study rooms, mentorship sessions, and access curated UPSC materials.
+          Start your journey today!
         </p>
 
         <AiSearch />
@@ -97,116 +98,94 @@ function HomePage() {
 // ----------------- App Wrapper -----------------
 function AppWrapper() {
   const location = useLocation();
-  const dailyActiveTime = useDailyActiveTime(); // global active-time hook
+  //const dailyActiveTime = useDailyActiveTime();
   const background = location.state && location.state.background;
 
-  // UI state
+  // ✅ Global auth (from AuthProvider)
+  const { user, plan, loading } = useAuth();
+
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
-
-  // Auth / user state
-  const [user, setUser] = useState(null);
-  const [userDoc, setUserDoc] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [showInfoPopup, setShowInfoPopup] = useState(false);
 
-  // Splash control
-  const [showSplash, setShowSplash] = useState(true);
+  // ✅ Splash control (only once per session)
+  const [showSplash, setShowSplash] = useState(() => {
+    const hasSeenSplash = sessionStorage.getItem("hasSeenSplash");
+    return !hasSeenSplash;
+  });
 
-  // Firebase auth + user document subscription
-  useEffect(() => {
-    let unsubUserDoc = null;
-    const unsubAuth = onAuthStateChanged(auth, (u) => {
-      if (u) {
-        setUser(u);
-        unsubUserDoc = onSnapshot(doc(db, "users", u.uid), (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            setUserDoc(data);
-            if (!data.phone || !data.address) setShowInfoPopup(true);
-          } else {
-            setUserDoc({});
-            setShowInfoPopup(true);
-          }
-          setLoading(false);
-        });
-      } else {
-        setUser(null);
-        setUserDoc(null);
-        setShowInfoPopup(false);
-        setLoading(false);
-      }
-    });
+/* ----------------------------
+    🔥 Daily Usage Saver
+----------------------------- */
+//useEffect(() => {
+ // if (!auth.currentUser) return;
 
-    return () => {
-      unsubAuth();
-      if (unsubUserDoc) unsubUserDoc();
-    };
-  }, []);
+ // const uid = auth.currentUser.uid;
+ // const todayKey = new Date().toISOString().split("T")[0];
 
-  /* ----------------------------
-      🔥 NEW: Daily Usage Saver
-  ----------------------------- */
-  useEffect(() => {
-    if (!auth.currentUser) return;
+  // 🔁 Update Firestore once every minute
+ // const syncUsage = async () => {
+   // try {
+   //   await setDoc(
+     //   doc(db, "users", uid, "dailyUsage", todayKey),
+     //   {
+     //     seconds: dailyActiveTime,
+      //    updatedAt: new Date(),
+     //   },
+     //   { merge: true }
+     // );
+      // console.log("✅ Synced daily usage:", dailyActiveTime); // Optional: uncomment for debugging
+  //  } catch (err) {
+   //   console.error("❌ Error updating daily usage:", err);
+   // }
+ // };
 
-    const uid = auth.currentUser.uid;
-    const todayKey = new Date().toISOString().split("T")[0]; // e.g. "2025-10-16"
+ // syncUsage();
 
-    // Save every 1 minute
-    const interval = setInterval(async () => {
-      try {
-        await setDoc(
-          doc(db, "users", uid, "dailyUsage", todayKey),
-          {
-            seconds: dailyActiveTime,
-            updatedAt: new Date(),
-          },
-          { merge: true }
-        );
-      } catch (err) {
-        console.error("Error updating daily usage:", err);
-      }
-    }, 60000); // every 1 min
+  // 🕛 Reload app automatically at midnight
+ // const resetCheck = setInterval(() => {
+   // const now = new Date();
+   // if (now.getHours() === 0 && now.getMinutes() === 0) {
+    //  window.location.reload();
+   // }
+ // }, 60000);
 
-    // Reset at midnight (00:00)
-    const resetCheck = setInterval(() => {
-      const now = new Date();
-      if (now.getHours() === 0 && now.getMinutes() === 0) {
-        // Reset active time in hook
-        window.location.reload(); // optional: reload app to refresh chart
-      }
-    }, 60000);
+ // return () => clearInterval(resetCheck);
+//}, [Math.floor(dailyActiveTime / 60)]); // ✅ Runs once per minute only
 
-    return () => {
-      clearInterval(interval);
-      clearInterval(resetCheck);
-    };
-  }, [dailyActiveTime]);
 
-  // Protected route wrapper
+  // ✅ Protected route wrapper (uses plan from global context)
   const ProtectedTopicTests = ({ children }) => {
     if (loading) return <div className="pt-24 text-center">Checking subscription…</div>;
     if (!user) return <Navigate to="/" replace />;
-    if (!["safalta", "shikhar", "samarpan"].includes(userDoc?.plan || "lakshya")) {
+    if (!["safalta", "shikhar", "samarpan"].includes(plan || "lakshya")) {
       return <Navigate to="/" replace />;
-    }
+   }
     return children;
   };
 
+  // ✅ Splash only on first load
   if (showSplash) {
-    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+    return (
+      <SplashScreen
+        onFinish={() => {
+          sessionStorage.setItem("hasSeenSplash", "true");
+          setShowSplash(false);
+        }}
+      />
+    );
   }
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen">
+      <div className="flex justify-center items-center h-screen text-white">
         Loading…
       </div>
     );
   }
 
+  // ✅ Main app layout
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-900">
       <Navbar
@@ -218,7 +197,7 @@ function AppWrapper() {
         <Route path="/" element={<HomePage />} />
         <Route path="/aboutupsc" element={<AboutUPSC />} />
         <Route path="/dailyquiz" element={<DailyQuiz />} />
-        <Route path="/profile" element={<Profile dailyActiveTime={dailyActiveTime} />} />
+       <Route path="/profile" element={<Profile />} />
         <Route path="/library" element={<Library />} />
         <Route path="/resources/maps" element={<Maps />} />
         <Route path="/resources/dynasty" element={<Dynasty />} />
@@ -231,7 +210,7 @@ function AppWrapper() {
         <Route path="/exclusive-notes" element={<ExclusiveNotes />} />
         <Route path="/reels" element={<Reels />} />
 
-        {/* Protected routes */}
+        {/* 🔒 Protected routes */}
         <Route
           path="/topic-tests"
           element={
@@ -282,8 +261,15 @@ function AppWrapper() {
 
       {/* Modals */}
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
-      <SubscriptionPopup isOpen={isSubscriptionOpen} onClose={() => setIsSubscriptionOpen(false)} />
-      <UserInfoPopup user={user} isOpen={showInfoPopup} onClose={() => setShowInfoPopup(false)} />
+      <SubscriptionPopup
+        isOpen={isSubscriptionOpen}
+        onClose={() => setIsSubscriptionOpen(false)}
+      />
+      <UserInfoPopup
+        user={user}
+        isOpen={showInfoPopup}
+        onClose={() => setShowInfoPopup(false)}
+      />
       <ContactUsModal open={isContactOpen} onClose={() => setIsContactOpen(false)} />
       <QueryResponsePopup />
       <FloatingReelsButton />
@@ -299,3 +285,4 @@ export default function App() {
     </Router>
   );
 }
+/*<Route path="/profile" element={<Profile dailyActiveTime={dailyActiveTime} />} />*/

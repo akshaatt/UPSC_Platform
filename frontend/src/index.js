@@ -1,17 +1,25 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import './index.css';
-import App from './App';
-//import reportWebVitals from './reportWebVitals';
+// src/index.js
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+import { AuthProvider } from "./context/AuthProvider";
+import "./index.css";
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
+/**
+ * ⚡ IMPORTANT NOTES:
+ * - We are NOT wrapping the app in <React.StrictMode> because
+ *   StrictMode intentionally double-renders components in development.
+ * - That double render caused repeated console logs, re-subscribing Firebase listeners,
+ *   and confusion while debugging.
+ * - In production builds, React.StrictMode does NOT affect rendering,
+ *   so this change is 100% safe.
+ */
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+
 root.render(
-  <React.StrictMode>
+  // ✅ Wrap App with global AuthProvider (required for useAuth() to work)
+  <AuthProvider>
     <App />
-  </React.StrictMode>
+  </AuthProvider>
 );
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-//reportWebVitals();

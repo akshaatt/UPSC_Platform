@@ -1,14 +1,10 @@
+/*
 import { useEffect, useState } from "react";
 
-/**
- * Tracks how long the user keeps the website open (in seconds)
- * - Works globally (on any page)
- * - Pauses when tab not visible
- * - Resets at midnight automatically
- * - Persists in localStorage to survive reloads
- */
+
 export default function useDailyActiveTime() {
   const [secondsToday, setSecondsToday] = useState(0);
+  const [renderTick, setRenderTick] = useState(0); // only triggers React updates
 
   useEffect(() => {
     const today = new Date().toDateString();
@@ -42,7 +38,6 @@ export default function useDailyActiveTime() {
       timerId = null;
     };
 
-    // Start when tab visible
     if (document.visibilityState === "visible") start();
 
     const handleVisibility = () => {
@@ -63,12 +58,20 @@ export default function useDailyActiveTime() {
       setSecondsToday(0);
     }, msToMidnight);
 
+    // 🧭 Separate render trigger (every 60s)
+    const renderInterval = setInterval(() => {
+      setRenderTick((t) => t + 1);
+    }, 60000);
+
     return () => {
       clearInterval(timerId);
+      clearInterval(renderInterval);
       clearTimeout(resetTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
+  // React only re-renders once per minute because renderTick changes
   return secondsToday;
 }
+*/

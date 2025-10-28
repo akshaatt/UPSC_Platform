@@ -1280,6 +1280,28 @@ function CurrentAffairsAdmin() {
 /* ---------------------------------------
    PREMIUM ADMIN DASHBOARD OVERVIEW
 ---------------------------------------- */
+
+function StatCard({ title, value, highlight }) {
+  const colorMap = {
+    blue: "text-blue-400 border-blue-700/30",
+    green: "text-green-400 border-green-700/30",
+    yellow: "text-yellow-400 border-yellow-700/30",
+    red: "text-red-400 border-red-700/30",
+    gray: "text-gray-300 border-gray-700/30",
+  };
+  const colorClass = colorMap[highlight] || "text-blue-400 border-blue-700/30";
+
+  return (
+    <motion.div
+      className={`bg-[#0D0D0D] p-4 rounded-xl border ${colorClass} shadow-[0_0_20px_rgba(0,191,255,0.1)]`}
+      whileHover={{ scale: 1.05 }}
+      transition={{ type: "spring", stiffness: 250 }}
+    >
+      <h3 className="text-gray-400 text-sm font-medium mb-1">{title}</h3>
+      <p className="text-2xl font-bold text-white">{value}</p>
+    </motion.div>
+  );
+}
 function Overview() {
   const [stats, setStats] = useState({
     studyRooms: 0,
@@ -1292,18 +1314,57 @@ function Overview() {
     mainsQuestions: 0,
     currentAffairs: 0,
     queriesPending: 0,
+    resolvedQueries: 0,
     prelimsTests: 0,
+    mentorshipBookings: 0,
+    mentors: 0,
+    exclusiveNotes: 0,
+    safaltaUsers: 0,
+    shikharUsers: 0,
+    samarpanUsers: 0,
+    lakshyaUsers: 0,
   });
 
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [dateTime, setDateTime] = useState("");
+  const [temperature, setTemperature] = useState(null);
 
-  // ⏰ Live clock update
   useEffect(() => {
-    const interval = setInterval(() => setCurrentTime(new Date()), 1000);
+    const updateClock = () => {
+      const now = new Date();
+      const formatted = now.toLocaleString("en-IN", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      });
+      setDateTime(formatted);
+    };
+    updateClock();
+    const interval = setInterval(updateClock, 1000);
     return () => clearInterval(interval);
   }, []);
 
-  // ✅ Fetch live Firestore data
+  useEffect(() => {
+    async function fetchTemp() {
+      try {
+        const response = await fetch(
+          "https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.23&current_weather=true"
+        );
+        const data = await response.json();
+        setTemperature(data?.current_weather?.temperature ?? null);
+      } catch (error) {
+        console.error("Weather fetch failed:", error);
+      }
+    }
+    fetchTemp();
+    const interval = setInterval(fetchTemp, 10 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     const unsubRooms = onSnapshot(collection(db, "studyRooms"), (snap) =>
       setStats((s) => ({ ...s, studyRooms: snap.size }))
@@ -1323,32 +1384,60 @@ function Overview() {
     const unsubDaily = onSnapshot(collection(db, "dailyQuizzes"), (snap) =>
       setStats((s) => ({ ...s, dailyQuizzes: snap.size }))
     );
+    // 🔹 CSAT Tests (Count All Nested Tests)
+    async function countAllCsatTests() {
+      try {
+      const snap = await getDocs(collectionGroup(db, "tests"));
+      // Filter only those inside "csatQuizzes"
+      const count = snap.docs.filter((d) => d.ref.path.includes("csatQuizzes")).length;
+      setStats((s) => ({ ...s, csatTests: count }));
+  } catch (err) {
+    console.error("Error fetching CSAT tests:", err);
+  }
+}
+countAllCsatTests();
+
     const unsubMains = onSnapshot(collection(db, "mainsQuestions"), (snap) =>
       setStats((s) => ({ ...s, mainsQuestions: snap.size }))
     );
     const unsubCA = onSnapshot(collection(db, "currentAffairsPdfs"), (snap) =>
       setStats((s) => ({ ...s, currentAffairs: snap.size }))
     );
-
-    // ✅ FIXED Prelims Test Counter
-    // It will now automatically detect even deeply nested test collections
-    const unsubPrelims = onSnapshot(collectionGroup(db, "tests"), (snap) => {
-      const prelimsOnly = snap.docs.filter(
-        (doc) =>
-          doc.ref.path.toLowerCase().includes("prelims") ||
-          doc.ref.path.toLowerCase().includes("prelimstest") ||
-          (doc.data().examType && doc.data().examType.toLowerCase() === "prelims")
-      );
-      setStats((s) => ({ ...s, prelimsTests: prelimsOnly.length }));
-    });
-
-    const unsubCSAT = onSnapshot(collectionGroup(db, "csatQuizzes"), (snap) =>
-      setStats((s) => ({ ...s, csatTests: snap.size }))
+    const unsubPrelims = onSnapshot(collection(db, "tests"), (snap) =>
+      setStats((s) => ({ ...s, prelimsTests: snap.size }))
     );
-
     const unsubQueries = onSnapshot(
       query(collection(db, "queries"), where("status", "==", "pending")),
       (snap) => setStats((s) => ({ ...s, queriesPending: snap.size }))
+    );
+    const unsubResolved = onSnapshot(
+      query(collection(db, "queries"), where("status", "==", "resolved")),
+      (snap) => setStats((s) => ({ ...s, resolvedQueries: snap.size }))
+    );
+    const unsubMentorshipBookings = onSnapshot(collection(db, "mentorshipBookings"), (snap) =>
+      setStats((s) => ({ ...s, mentorshipBookings: snap.size }))
+    );
+    const unsubMentors = onSnapshot(collection(db, "mentors"), (snap) =>
+      setStats((s) => ({ ...s, mentors: snap.size }))
+    );
+    const unsubExclusive = onSnapshot(collection(db, "exclusiveNotes"), (snap) =>
+      setStats((s) => ({ ...s, exclusiveNotes: snap.size }))
+    );
+    const unsubSafalta = onSnapshot(
+      query(collection(db, "users"), where("plan", "==", "safalta")),
+      (snap) => setStats((s) => ({ ...s, safaltaUsers: snap.size }))
+    );
+    const unsubShikhar = onSnapshot(
+      query(collection(db, "users"), where("plan", "==", "shikhar")),
+      (snap) => setStats((s) => ({ ...s, shikharUsers: snap.size }))
+    );
+    const unsubSamarpan = onSnapshot(
+      query(collection(db, "users"), where("plan", "==", "samarpan")),
+      (snap) => setStats((s) => ({ ...s, samarpanUsers: snap.size }))
+    );
+    const unsubLakshya = onSnapshot(
+      query(collection(db, "users"), where("plan", "==", "lakshya")),
+      (snap) => setStats((s) => ({ ...s, lakshyaUsers: snap.size }))
     );
 
     return () => {
@@ -1361,130 +1450,75 @@ function Overview() {
       unsubMains();
       unsubCA();
       unsubPrelims();
-      unsubCSAT();
       unsubQueries();
+      unsubResolved();
+      unsubMentorshipBookings();
+      unsubMentors();
+      unsubExclusive();
+      unsubSafalta();
+      unsubShikhar();
+      unsubSamarpan();
+      unsubLakshya();
     };
   }, []);
 
-  // 🕒 Formatted Date + Time
-  const formattedDate = currentTime.toLocaleDateString("en-IN", {
-    weekday: "long",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-
-  const formattedTime = currentTime.toLocaleTimeString("en-IN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-
   return (
-    <div className="relative">
-      {/* Header Row with Animated Text + Time */}
-      <div className="flex justify-between items-start mb-6">
-        <div>
-          <motion.h2
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5 }}
-            className="text-3xl font-bold mb-2 text-cyan-400 flex items-center gap-2"
-          >
-            Hello Boss !
-          </motion.h2>
+    <div className="p-6 text-gray-200">
+      {/* 🔹 Header Section */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-10 relative">
+        <motion.h2
+          className="text-4xl font-extrabold bg-gradient-to-r from-blue-400 via-cyan-300 to-blue-600 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(0,191,255,0.6)]"
+          animate={{ textShadow: ["0px 0px 10px #00BFFF", "0px 0px 25px #00BFFF", "0px 0px 10px #00BFFF"] }}
+          transition={{ duration: 2, repeat: Infinity, repeatType: "mirror" }}
+        >
+          Hello Boss
+        </motion.h2>
 
-          {/* ✨ Animated “Hello boss” line */}
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{
-              opacity: [0.7, 1, 0.7],
-              textShadow: [
-                "0px 0px 4px #0ff",
-                "0px 0px 10px #00ffff",
-                "0px 0px 4px #0ff",
-              ],
-            }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="text-lg text-cyan-300 font-semibold"
-          >
-           These are your updates.
-          </motion.p>
-        </div>
-
-        {/* 🕒 Date-Time block on right */}
         <motion.div
-          initial={{ opacity: 0, x: 30 }}
+          className="mt-6 md:mt-0 text-right bg-[#0D0D0D]/70 p-4 rounded-xl border border-blue-900/40 shadow-[0_0_20px_rgba(0,191,255,0.1)]"
+          initial={{ opacity: 0, x: 40 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.6 }}
-          className="text-right"
         >
-          <p className="text-cyan-400 text-lg font-semibold tracking-wide border-b border-cyan-500/40 pb-1">
-            {formattedDate}
+          <p className="text-lg font-semibold text-blue-300 mb-1">
+            {temperature !== null ? `${temperature}°C in Delhi` : "Fetching weather..."}
           </p>
-          <p className="text-gray-300 text-xl font-bold mt-1">{formattedTime}</p>
+          <p className="text-2xl font-bold text-white tracking-wide">{dateTime}</p>
         </motion.div>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <StatCard title="📚 Study Rooms" value={stats.studyRooms} />
-        <StatCard title="🎥 Videos" value={stats.videos} />
-        <StatCard title="👥 Students" value={stats.students} />
-        <StatCard title="📖 Library Files" value={stats.library} />
-        <StatCard title="🗂 Resources" value={stats.resources} />
-        <StatCard title="⚡ Daily Quizzes" value={stats.dailyQuizzes} />
-        <StatCard
-          title="🧮 Prelims Tests"
-          value={stats.prelimsTests}
-          highlight="yellow"
-        />
-        <StatCard title="📝 CSAT Tests" value={stats.csatTests} />
-        <StatCard title="✍️ Mains Questions" value={stats.mainsQuestions} />
-        <StatCard title="📰 Current Affairs PDFs" value={stats.currentAffairs} />
-        <StatCard
-          title="📩 Pending Queries"
-          value={stats.queriesPending}
-          highlight="red"
-        />
+      {/* ✅ Overview Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        <StatCard title="Students" value={stats.students} />
+        <StatCard title="Study Rooms" value={stats.studyRooms} />
+        <StatCard title="Videos" value={stats.videos} />
+        <StatCard title="Library Books" value={stats.library} />
+        <StatCard title="Resources" value={stats.resources} />
+        <StatCard title="Current Affairs" value={stats.currentAffairs} />
+        <StatCard title="Daily Quizzes" value={stats.dailyQuizzes} />
+        <StatCard title="Prelims Tests" value={stats.prelimsTests} />
+        <StatCard title="CSAT Tests" value={stats.csatTests} />
+        <StatCard title="Mains Questions" value={stats.mainsQuestions} />
+        <StatCard title="Exclusive Notes" value={stats.exclusiveNotes} />
+        <StatCard title="Mentorship Bookings" value={stats.mentorshipBookings} />
+        <StatCard title="Mentors" value={stats.mentors} />
+        <StatCard title="Pending Queries" value={stats.queriesPending} highlight="yellow" />
+        <StatCard title="Resolved Queries" value={stats.resolvedQueries} highlight="green" />
+      </div>
+
+      {/* ✅ Subscription Distribution */}
+      <div className="mt-10 bg-[#101010] p-6 rounded-xl border border-blue-900/40 shadow-inner">
+        <h3 className="text-xl font-semibold text-blue-400 mb-4">Subscription Distribution</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-5">
+          <StatCard title="Lakshya (Free)" value={stats.lakshyaUsers} highlight="gray" />
+          <StatCard title="Safalta (30 Days)" value={stats.safaltaUsers} highlight="blue" />
+          <StatCard title="Shikhar (150 Days)" value={stats.shikharUsers} highlight="green" />
+          <StatCard title="Samarpan (365 Days)" value={stats.samarpanUsers} highlight="yellow" />
+        </div>
       </div>
     </div>
   );
 }
-
-/* --------------------------------------
-   Reusable Stat Card Component
---------------------------------------- */
-function StatCard({ title, value, highlight }) {
-  const colorMap = {
-    red: "text-red-400 border-red-500/50",
-    yellow: "text-yellow-400 border-yellow-500/50",
-    cyan: "text-cyan-400 border-cyan-500/50",
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className={`rounded-xl p-4 bg-gray-900/70 border ${
-        colorMap[highlight] || "border-cyan-500/40"
-      } shadow-md hover:shadow-cyan-400/20 transition-all`}
-    >
-      <p className="text-sm text-gray-400">{title}</p>
-      <p
-        className={`text-3xl font-bold ${
-          colorMap[highlight]?.split(" ")[0] || "text-cyan-400"
-        }`}
-      >
-        {value}
-      </p>
-    </motion.div>
-  );
-}
-
-
-
 
 /* ---------------------------
    Component: LibraryAdmin
@@ -2301,7 +2335,7 @@ function StudentsTable() {
   const [deleting, setDeleting] = useState(null);
   const [updating, setUpdating] = useState(null);
 
-  const SECRET_KEY = "ishikaakshat"; // 🔑 change for production
+  const SECRET_KEY = "1234"; // 🔑 change for production
 
   // 🔥 Real-time listener
   useEffect(() => {

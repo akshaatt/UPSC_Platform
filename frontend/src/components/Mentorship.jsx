@@ -1,5 +1,6 @@
 // src/pages/Mentorship.jsx
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { UserCheck, Target, BarChart3, Video, Lock } from "lucide-react";
 import { useAuthState } from "react-firebase-hooks/auth";
@@ -10,6 +11,7 @@ export default function Mentorship() {
   const [user] = useAuthState(auth);
   const [userDoc, setUserDoc] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
+  const navigate = useNavigate();
 
   React.useEffect(() => {
     const fetchUser = async () => {
@@ -107,14 +109,15 @@ export default function Mentorship() {
                 </span>
               </motion.div>
             ) : (
-              <motion.a
-                href="/mentorship"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.97 }}
-                className="inline-block bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-10 py-4 rounded-xl font-semibold shadow-md hover:shadow-lg transition-all"
-              >
-                Book Your Session
-              </motion.a>
+              <motion.button
+  onClick={() => navigate("/mentorship")}
+  whileHover={{ scale: 1.05 }}
+  whileTap={{ scale: 0.97 }}
+  className="inline-block bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-10 py-4 rounded-xl font-semibold shadow-md hover:shadow-lg transition-all"
+>
+  Book Your Session
+</motion.button>
+
             )}
           </motion.div>
 

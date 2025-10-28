@@ -48,7 +48,7 @@ function AiSearch() {
 
       {/* Answer */}
       <div className="mt-6 text-left">
-        {loading && <p className="text-gray-500">🤔 Thinking...</p>}
+        {loading && <p className="text-gray-500"> Thinking...</p>}
         {answer && (
           <div className="bg-white shadow-lg rounded-lg p-6 mt-4 text-gray-800">
             <h3 className="font-bold mb-2 text-[#0090DE]">AI Answer:</h3>

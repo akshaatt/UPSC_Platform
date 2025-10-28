@@ -7,26 +7,20 @@ import {
   collection,
   getDocs,
   updateDoc,
+  setDoc,
+  serverTimestamp,
 } from "firebase/firestore";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  FaClock,
   FaCrown,
   FaPhoneAlt,
   FaHome,
   FaUpload,
   FaCheckCircle,
-  FaStar,
+  FaFire,
+  FaEnvelope,
 } from "react-icons/fa";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 /* ----------------------------
    Helpers for Plan & Duration
@@ -38,108 +32,167 @@ const PLAN_DURATION = {
 };
 
 function calcExpiry(startDate, plan) {
-  if (!startDate || !plan) return null;
+  if (!startDate || !plan || !startDate.toDate) return null;
   const d = new Date(startDate.toDate());
   d.setDate(d.getDate() + (PLAN_DURATION[plan] || 0));
   return d;
 }
 
-function formatDuration(seconds) {
-  const h = String(Math.floor(seconds / 3600)).padStart(2, "0");
-  const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
-  const s = String(seconds % 60).padStart(2, "0");
-  return `${h}:${m}:${s}`;
+/* ----------------------------
+   Image Compression Helper
+----------------------------- */
+async function compressImage(file, maxSizeKB = 300) {
+  const img = document.createElement("img");
+  const reader = new FileReader();
+
+  return new Promise((resolve, reject) => {
+    reader.onload = (e) => {
+      img.src = e.target.result;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(800 / img.width, 800 / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (blob.size / 1024 > maxSizeKB) {
+              reject("Image too large even after compression.");
+            } else {
+              resolve(new File([blob], file.name, { type: "image/jpeg" }));
+            }
+          },
+          "image/jpeg",
+          0.8
+        );
+      };
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
 }
 
 /* ----------------------------
-   Helpers for Chart & Dates
+   Streak Calendar Component
 ----------------------------- */
-function toKey(d) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-function toLabel(d) {
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${day}/${m}`;
-}
-function lastNDays(n) {
+function getLastNDays(n = 60) {
+  const days = [];
   const today = new Date();
-  const out = [];
   for (let i = n - 1; i >= 0; i--) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    out.push({ dateObj: d, key: toKey(d), label: toLabel(d) });
+    const key = d.toISOString().split("T")[0];
+    days.push({ key, date: d });
   }
-  return out;
+  return days;
+}
+
+function StreakCalendar({ uid }) {
+  const [logins, setLogins] = useState([]);
+  const [streak, setStreak] = useState(0);
+
+  useEffect(() => {
+    if (!uid) return;
+
+    (async () => {
+      const snap = await getDocs(collection(db, "users", uid, "loginDays"));
+      const days = snap.docs.map((d) => d.id);
+      setLogins(days);
+
+      const todayKey = new Date().toISOString().split("T")[0];
+      let s = 0;
+      for (let i = 0; ; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const key = d.toISOString().split("T")[0];
+        if (days.includes(key)) s++;
+        else break;
+      }
+      setStreak(s);
+    })();
+  }, [uid]);
+
+  const days = getLastNDays(60);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.8 }}
+      className="mt-10 rounded-2xl p-6 bg-[#0b0b0e] border border-blue-900/40 shadow-[0_0_25px_rgba(0,191,255,0.1)]"
+    >
+      <motion.h3
+        className="text-lg font-semibold text-blue-400 mb-4 flex items-center justify-center gap-2"
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+      >
+        <FaFire className="text-orange-400 animate-pulse" /> Login Streak:{" "}
+        <span className="text-emerald-400 font-bold">{streak} days</span>
+      </motion.h3>
+
+      <div className="grid grid-cols-10 gap-1 justify-center max-w-lg mx-auto">
+        {days.map(({ key, date }) => {
+          const active = logins.includes(key);
+          const color = active
+            ? "bg-gradient-to-br from-emerald-400 to-blue-500 shadow-[0_0_10px_rgba(0,255,200,0.5)]"
+            : "bg-[#18181b] hover:bg-[#1f1f24]";
+          return (
+            <motion.div
+              key={key}
+              title={`${date.toDateString()} - ${
+                active ? "Logged in" : "Inactive"
+              }`}
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: Math.random() * 0.3 }}
+              whileHover={{
+                scale: 1.3,
+                boxShadow: active
+                  ? "0 0 15px rgba(0,255,150,0.8)"
+                  : "0 0 10px rgba(0,191,255,0.4)",
+              }}
+              className={`w-5 h-5 rounded-md transition-all ${color}`}
+            ></motion.div>
+          );
+        })}
+      </div>
+      <p className="text-center text-sm text-gray-400 mt-3">
+        (Last 60 days login history)
+      </p>
+    </motion.div>
+  );
 }
 
 /* ----------------------------
-   Main Component
+   Main Profile Component
 ----------------------------- */
-export default function Profile({ dailyActiveTime = 0 }) {
-  const [user, setUser] = useState(null);
+export default function Profile() {
   const [userData, setUserData] = useState(null);
-  const [usageData, setUsageData] = useState([]);
-  const [loadingChart, setLoadingChart] = useState(true);
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [showSavedPopup, setShowSavedPopup] = useState(false);
 
-  // 🔹 Auth & user data listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
       if (u) {
         const ref = doc(db, "users", u.uid);
         const unsubDoc = onSnapshot(ref, (snap) => {
-          if (snap.exists()) {
-            setUserData({ uid: u.uid, ...snap.data() });
-          }
+          if (snap.exists()) setUserData({ uid: u.uid, ...snap.data() });
         });
+
+        const todayKey = new Date().toISOString().split("T")[0];
+        await setDoc(
+          doc(db, "users", u.uid, "loginDays", todayKey),
+          { timestamp: serverTimestamp() },
+          { merge: true }
+        );
         return () => unsubDoc();
-      } else {
-        setUserData(null);
-      }
+      } else setUserData(null);
     });
     return () => unsub();
   }, []);
 
-  // 🔹 Fetch daily usage (last 30 days)
-  useEffect(() => {
-    async function fetchUsageStats() {
-      if (!userData?.uid) return;
-      setLoadingChart(true);
-      try {
-        const usageRef = collection(db, "users", userData.uid, "dailyUsage");
-        const snap = await getDocs(usageRef);
-        const map = new Map();
-        snap.forEach((doc) => {
-          const { seconds = 0 } = doc.data();
-          map.set(doc.id, seconds);
-        });
-
-        const days = lastNDays(30);
-        const series = days.map(({ key, label }) => ({
-          date: label,
-          hours: (map.get(key) || 0) / 3600, // convert seconds → hours
-        }));
-
-        setUsageData(series);
-      } catch (e) {
-        console.error("Usage fetch error:", e);
-        setUsageData(lastNDays(30).map(({ label }) => ({ date: label, hours: 0 })));
-      } finally {
-        setLoadingChart(false);
-      }
-    }
-
-    fetchUsageStats();
-  }, [userData]);
-
-  // 🔹 Upload logic
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -149,18 +202,22 @@ export default function Profile({ dailyActiveTime = 0 }) {
 
   const handleUpload = async () => {
     if (!selectedFile || !userData?.uid) return;
+
     try {
-      await updateDoc(doc(db, "users", userData.uid), {
-        photoURL: preview,
-      });
+      const compressed = await compressImage(selectedFile);
+      const storage = getStorage();
+      const fileRef = ref(storage, `profilePictures/${userData.uid}/profile.jpg`);
+      await uploadBytes(fileRef, compressed);
+      const downloadURL = await getDownloadURL(fileRef);
+      await updateDoc(doc(db, "users", userData.uid), { photoURL: downloadURL });
+      setPreview(downloadURL);
       setShowSavedPopup(true);
       setTimeout(() => setShowSavedPopup(false), 2000);
     } catch (error) {
-      console.error("Upload error:", error);
+      alert("Upload failed, try again!");
     }
   };
 
-  // 🔹 Derived info
   const plan = userData?.plan;
   const planStart = userData?.planStart;
   const expiryDate = calcExpiry(planStart, plan);
@@ -173,144 +230,84 @@ export default function Profile({ dailyActiveTime = 0 }) {
       </div>
     );
 
-  /* ----------------------------
-      RENDER SECTION
-  ----------------------------- */
   return (
-    <div className="relative bg-[#0A0A0A] min-h-screen text-gray-200 pt-20 pb-20">
-      <div className="absolute inset-0 -z-10">
-        <motion.div
-          className="absolute top-0 left-1/3 w-96 h-96 bg-blue-700/20 rounded-full blur-3xl"
-          animate={{ y: [0, -20, 0], x: [0, 10, 0] }}
-          transition={{ duration: 10, repeat: Infinity }}
-        />
-      </div>
-
-      <div className="max-w-6xl mx-auto px-6">
-        {/* --- Profile Card --- */}
-        <motion.div
-          className="bg-[#101010] border border-blue-900/40 rounded-2xl shadow-[0_0_30px_rgba(0,191,255,0.15)] p-6 text-center"
-          initial={{ y: 16, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.6 }}
-        >
-          <motion.img
-            src={avatarSrc}
-            alt="Profile"
-            className="w-32 h-32 rounded-full border-4 border-blue-500 object-cover mx-auto shadow-[0_0_30px_rgba(0,191,255,0.4)]"
-            onError={(e) => (e.currentTarget.src = DEFAULT_AVATAR)}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 1 }}
+      className="min-h-screen bg-[#0A0A0A] text-gray-200 pt-24 pb-20 px-6 flex justify-center"
+    >
+      <div className="max-w-5xl w-full bg-[#101014]/80 border border-blue-900/30 rounded-3xl p-8 backdrop-blur-md shadow-[0_0_40px_rgba(0,191,255,0.08)] flex flex-col md:flex-row gap-10">
+        {/* Left Section */}
+        <div className="flex flex-col items-center md:w-1/3">
+          <motion.div
+            className="relative"
             whileHover={{ scale: 1.05 }}
-          />
+          >
+            <motion.img
+              src={avatarSrc}
+              alt="Profile"
+              className="w-60 h-60 rounded-xl border-4 border-blue-500 object-cover shadow-[0_0_45px_rgba(0,191,255,0.4)]"
+            />
+          </motion.div>
 
-          <h1 className="mt-4 text-2xl font-bold text-blue-400">
+          <h1 className="mt-5 text-3xl font-bold text-blue-400 text-center">
             {userData.displayName || userData.name || "User"}
           </h1>
-          <p className="text-gray-400">{userData.email || user?.email}</p>
+          <p className="text-gray-400 text-center">{userData.email}</p>
 
           {plan && (
-            <div className="mt-3 inline-flex items-center gap-2 bg-blue-900/20 text-blue-300 border border-blue-700/30 px-4 py-1 rounded-full text-sm font-semibold">
+            <div className="mt-3 inline-flex items-center gap-2 bg-blue-900/30 text-blue-300 border border-blue-700/30 px-4 py-1 rounded-lg text-sm font-semibold">
               <FaCrown className="text-yellow-400" />
               {plan.charAt(0).toUpperCase() + plan.slice(1)} Plan
             </div>
           )}
 
           {/* Upload Section */}
-          <div className="mt-4 flex flex-col items-center gap-2">
-            <label className="cursor-pointer bg-blue-700/30 px-4 py-2 rounded-lg hover:bg-blue-700/50 transition">
-              <FaUpload className="inline mr-2" />
-              Choose Photo
+          <div className="mt-6 flex flex-col items-center">
+            <label className="cursor-pointer bg-blue-600/30 hover:bg-blue-600/50 text-white px-4 py-2 rounded-lg transition">
+              <FaUpload className="inline mr-2" /> Change Photo
               <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
             </label>
             {selectedFile && (
               <button
                 onClick={handleUpload}
-                className="bg-blue-500 text-white px-4 py-1 rounded-md hover:bg-blue-600 transition"
+                className="mt-2 bg-emerald-500 text-white px-4 py-1 rounded-md hover:bg-emerald-600 transition"
               >
                 Upload
               </button>
             )}
           </div>
+        </div>
 
-          {/* Info Section */}
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 text-left">
-            <InfoCard icon={<FaPhoneAlt />} title="Phone Number" value={userData.phone} />
+        {/* Right Section */}
+        <div className="flex-1">
+          <h2 className="text-xl font-semibold text-blue-400 mb-4 border-b border-blue-900/40 pb-2">
+            Profile Information
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <InfoCard icon={<FaPhoneAlt />} title="Phone" value={userData.phone} />
             <InfoCard icon={<FaHome />} title="Address" value={userData.address} />
             <InfoCard
+              icon={<FaCrown />}
               title="Plan Start Date"
               value={planStart ? planStart.toDate().toDateString() : "Not available"}
             />
             <InfoCard
+              icon={<FaCrown />}
               title="Plan Expiry Date"
               value={expiryDate ? expiryDate.toDateString() : "Not available"}
+
             />
+            <InfoCard icon={<FaEnvelope />} title="Email" value={userData.email} />
           </div>
 
-          {/* Daily Active Time */}
-          <div className="mt-8 p-6 bg-[#0F0F0F] border border-blue-900/30 rounded-xl shadow-inner">
-            <h3 className="text-lg font-semibold text-blue-400 flex items-center justify-center gap-2">
-              <FaClock /> Daily Active Time
-            </h3>
-            <p className="mt-2 text-2xl font-bold text-blue-500 font-mono">
-              {formatDuration(dailyActiveTime)}
-            </p>
-            <p className="text-xs text-gray-500 mt-1">(Resets automatically at midnight)</p>
-          </div>
-        </motion.div>
-
-        {/* --- Usage Chart --- */}
-        <motion.div
-          className="mt-10 bg-[#111]/80 border border-blue-900/40 rounded-xl p-6"
-          initial={{ x: -20, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-        >
-          <h2 className="text-lg font-semibold text-blue-400 mb-4">Daily Usage (Last 30 Days)</h2>
-          <div className="w-full h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={usageData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                <YAxis
-                  label={{
-                    value: "Hours",
-                    angle: -90,
-                    position: "insideLeft",
-                    fill: "#9CA3AF",
-                  }}
-                />
-                <Tooltip formatter={(v) => `${v.toFixed(2)} hrs`} />
-                <Line
-                  type="monotone"
-                  dataKey="hours"
-                  stroke="#00BFFF"
-                  strokeWidth={3}
-                  dot={{ r: 3 }}
-                  isAnimationActive
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          {loadingChart && <p className="text-sm text-gray-500 mt-3">Loading chart…</p>}
-        </motion.div>
-
-        {/* --- Stars Section --- */}
-        <motion.div
-          className="mt-10 bg-[#111]/80 border border-blue-900/40 rounded-xl p-6 text-center"
-          initial={{ y: 16, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-        >
-          <h2 className="text-lg font-semibold text-blue-400 mb-4">Your Star Rating</h2>
-          <div className="flex justify-center gap-2 text-3xl">
-            {[...Array(5)].map((_, i) => (
-              <FaStar key={i} className={i < 3 ? "text-yellow-400" : "text-gray-600"} />
-            ))}
-          </div>
-          <p className="mt-3 text-gray-500 text-sm">
-            Complete more tasks to earn stars 🌟
-          </p>
-        </motion.div>
+          {/* 🔥 Streak Calendar */}
+          <StreakCalendar uid={userData.uid} />
+        </div>
       </div>
 
-      {/* ✅ Popup */}
+      {/* ✅ Upload Popup */}
       <AnimatePresence>
         {showSavedPopup && (
           <motion.div
@@ -335,7 +332,7 @@ export default function Profile({ dailyActiveTime = 0 }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }
 
@@ -344,7 +341,7 @@ export default function Profile({ dailyActiveTime = 0 }) {
 ----------------------------- */
 function InfoCard({ icon, title, value }) {
   return (
-    <div className="p-4 bg-[#0F0F0F] border border-blue-900/30 rounded-xl hover:shadow-[0_0_15px_rgba(0,191,255,0.15)] transition-all">
+    <div className="p-4 bg-[#0F0F12] border border-blue-900/40 rounded-xl hover:shadow-[0_0_20px_rgba(0,191,255,0.1)] transition">
       <h3 className="text-sm text-gray-400 mb-1 flex items-center gap-2">
         {icon} {title}
       </h3>
