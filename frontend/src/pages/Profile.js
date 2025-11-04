@@ -19,6 +19,10 @@ import {
   FaCheckCircle,
   FaFire,
   FaEnvelope,
+  FaClipboardList,
+  FaBookOpen,
+  FaPenFancy,
+  FaChartBar,
 } from "react-icons/fa";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
@@ -173,6 +177,13 @@ export default function Profile() {
   const [preview, setPreview] = useState(null);
   const [showSavedPopup, setShowSavedPopup] = useState(false);
 
+  const [prelimsResults, setPrelimsResults] = useState([]);
+  const [csatResults, setCsatResults] = useState([]);
+  const [mainsData, setMainsData] = useState([]);
+
+  /* ----------------------------
+     Load user & test data
+  ----------------------------- */
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (u) {
@@ -187,12 +198,32 @@ export default function Profile() {
           { timestamp: serverTimestamp() },
           { merge: true }
         );
+
+        // Prelims Results
+        onSnapshot(doc(db, "prelimsResults", u.uid), (snap) => {
+          if (snap.exists()) setPrelimsResults(snap.data().results || []);
+        });
+
+        // CSAT Results
+        onSnapshot(doc(db, "csatResults", u.uid), (snap) => {
+          if (snap.exists()) setCsatResults(snap.data().results || []);
+        });
+
+        // Mains submissions
+        getDocs(collection(db, "users", u.uid, "mainsSubmissions")).then(
+          (snap) =>
+            setMainsData(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+
         return () => unsubDoc();
       } else setUserData(null);
     });
     return () => unsub();
   }, []);
 
+  /* ----------------------------
+     Upload Profile Picture
+  ----------------------------- */
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -202,7 +233,6 @@ export default function Profile() {
 
   const handleUpload = async () => {
     if (!selectedFile || !userData?.uid) return;
-
     try {
       const compressed = await compressImage(selectedFile);
       const storage = getStorage();
@@ -218,6 +248,9 @@ export default function Profile() {
     }
   };
 
+  /* ----------------------------
+     Render
+  ----------------------------- */
   const plan = userData?.plan;
   const planStart = userData?.planStart;
   const expiryDate = calcExpiry(planStart, plan);
@@ -237,13 +270,10 @@ export default function Profile() {
       transition={{ duration: 1 }}
       className="min-h-screen bg-[#0A0A0A] text-gray-200 pt-24 pb-20 px-6 flex justify-center"
     >
-      <div className="max-w-5xl w-full bg-[#101014]/80 border border-blue-900/30 rounded-3xl p-8 backdrop-blur-md shadow-[0_0_40px_rgba(0,191,255,0.08)] flex flex-col md:flex-row gap-10">
-        {/* Left Section */}
+      <div className="max-w-6xl w-full bg-[#101014]/80 border border-blue-900/30 rounded-3xl p-8 backdrop-blur-md shadow-[0_0_40px_rgba(0,191,255,0.08)] flex flex-col md:flex-row gap-10">
+        {/* LEFT SECTION */}
         <div className="flex flex-col items-center md:w-1/3">
-          <motion.div
-            className="relative"
-            whileHover={{ scale: 1.05 }}
-          >
+          <motion.div whileHover={{ scale: 1.05 }}>
             <motion.img
               src={avatarSrc}
               alt="Profile"
@@ -267,7 +297,12 @@ export default function Profile() {
           <div className="mt-6 flex flex-col items-center">
             <label className="cursor-pointer bg-blue-600/30 hover:bg-blue-600/50 text-white px-4 py-2 rounded-lg transition">
               <FaUpload className="inline mr-2" /> Change Photo
-              <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
             </label>
             {selectedFile && (
               <button
@@ -280,30 +315,87 @@ export default function Profile() {
           </div>
         </div>
 
-        {/* Right Section */}
-        <div className="flex-1">
-          <h2 className="text-xl font-semibold text-blue-400 mb-4 border-b border-blue-900/40 pb-2">
-            Profile Information
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <InfoCard icon={<FaPhoneAlt />} title="Phone" value={userData.phone} />
-            <InfoCard icon={<FaHome />} title="Address" value={userData.address} />
-            <InfoCard
-              icon={<FaCrown />}
-              title="Plan Start Date"
-              value={planStart ? planStart.toDate().toDateString() : "Not available"}
-            />
-            <InfoCard
-              icon={<FaCrown />}
-              title="Plan Expiry Date"
-              value={expiryDate ? expiryDate.toDateString() : "Not available"}
-
-            />
-            <InfoCard icon={<FaEnvelope />} title="Email" value={userData.email} />
+        {/* RIGHT SECTION */}
+        <div className="flex-1 space-y-8">
+          {/* PROFILE INFO */}
+          <div>
+            <h2 className="text-xl font-semibold text-blue-400 mb-4 border-b border-blue-900/40 pb-2">
+              Profile Information
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <InfoCard icon={<FaPhoneAlt />} title="Phone" value={userData.phone} />
+              <InfoCard icon={<FaHome />} title="Address" value={userData.address} />
+              <InfoCard
+                icon={<FaCrown />}
+                title="Plan Start Date"
+                value={planStart ? planStart.toDate().toDateString() : "Not available"}
+              />
+              <InfoCard
+                icon={<FaCrown />}
+                title="Plan Expiry Date"
+                value={expiryDate ? expiryDate.toDateString() : "Not available"}
+              />
+              <InfoCard icon={<FaEnvelope />} title="Email" value={userData.email} />
+            </div>
           </div>
 
-          {/* 🔥 Streak Calendar */}
+          {/* 🔥 Login Streak */}
           <StreakCalendar uid={userData.uid} />
+
+          {/* 📊 Test Records */}
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+            className="rounded-2xl p-6 bg-[#0b0b0e] border border-blue-900/40 shadow-[0_0_25px_rgba(0,191,255,0.1)]"
+          >
+            <h2 className="text-xl font-semibold text-blue-400 mb-4 flex items-center gap-2">
+              <FaClipboardList className="text-cyan-400" /> Test Records
+            </h2>
+
+            {/* Prelims */}
+            <TestSection title="Prelims" icon={<FaBookOpen />} color="text-emerald-400" data={prelimsResults} />
+
+            {/* CSAT */}
+            <TestSection title="CSAT" icon={<FaChartBar />} color="text-cyan-400" data={csatResults} />
+
+            {/* Mains */}
+            <div className="mt-6">
+              <h3 className="text-lg font-semibold text-purple-400 flex items-center gap-2 mb-2">
+                <FaPenFancy /> Mains Submissions
+              </h3>
+              {mainsData.length === 0 ? (
+                <p className="text-gray-500 text-sm">No Mains submissions yet.</p>
+              ) : (
+                <ul className="space-y-2 text-sm text-gray-300">
+                  {mainsData.map((m) => (
+                    <li
+                      key={m.id}
+                      className="p-2 border border-gray-700 rounded-lg hover:border-cyan-600 transition"
+                    >
+                      <p className="text-gray-200 font-medium">{m.questionText}</p>
+                      <p className="text-xs text-gray-500">
+                        {m.status} •{" "}
+                        {m.createdAt?.toDate
+                          ? new Date(m.createdAt.toDate()).toDateString()
+                          : "—"}
+                      </p>
+                      {m.fileUrls?.[0] && (
+                        <a
+                          href={m.fileUrls[0]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-cyan-400 text-xs hover:underline"
+                        >
+                          View Submission
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </motion.div>
         </div>
       </div>
 
@@ -337,7 +429,7 @@ export default function Profile() {
 }
 
 /* ----------------------------
-   Helper UI Component
+   Helper UI Components
 ----------------------------- */
 function InfoCard({ icon, title, value }) {
   return (
@@ -346,6 +438,46 @@ function InfoCard({ icon, title, value }) {
         {icon} {title}
       </h3>
       <p className="text-gray-100 font-medium">{value || "Not added"}</p>
+    </div>
+  );
+}
+
+function TestSection({ title, icon, color, data }) {
+  return (
+    <div className="mb-6">
+      <h3 className={`text-lg font-semibold flex items-center gap-2 mb-2 ${color}`}>
+        {icon} {title}
+      </h3>
+      {(!data || data.length === 0) ? (
+        <p className="text-gray-500 text-sm">No {title} tests yet.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-gray-800">
+          <table className="min-w-full text-sm text-gray-300">
+            <thead className="bg-[#151515] text-gray-400">
+              <tr>
+                <th className="px-3 py-2 text-left">Test</th>
+                <th className="px-3 py-2 text-left">Score</th>
+                <th className="px-3 py-2 text-left">Accuracy</th>
+                <th className="px-3 py-2 text-left">Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((test, i) => (
+                <tr key={i} className="border-t border-gray-800 hover:bg-[#1a1a1a] transition">
+                  <td className="px-3 py-2">{test.testName || test.testId}</td>
+                  <td className="px-3 py-2">{test.score}/{test.total}</td>
+                  <td className="px-3 py-2">{test.accuracy}%</td>
+                  <td className="px-3 py-2">
+                    {test.attemptedAt
+                      ? new Date(test.attemptedAt).toDateString()
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

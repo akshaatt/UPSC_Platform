@@ -9,6 +9,7 @@ import {
   onSnapshot,
   collection,
   getDocs,
+  setDoc,
 } from "firebase/firestore";
 
 // ✅ Subject & subtopics (IDs match Firestore)
@@ -97,6 +98,37 @@ export default function PrelimsTests() {
     fetchTests();
   }, []);
 
+  // ✅ Mark attempt with local + Firestore save
+  const markAttempt = async (test, subject, tab) => {
+    const key = `${subject}-${tab}`;
+    const newAttempt = {
+      testId: test.id,
+      testName: test.title || `${subject} - ${tab}`,
+      subject,
+      tab,
+      score: 0,
+      total: test.questions?.length || 0,
+      accuracy: 0,
+      time: "N/A",
+      attemptedAt: new Date().toISOString(),
+    };
+
+    // Local Storage update
+    const prev = JSON.parse(localStorage.getItem("prelimsResults") || "[]");
+    const updated = [...prev.filter((a) => a.testId !== test.id), newAttempt];
+    localStorage.setItem("prelimsResults", JSON.stringify(updated));
+
+    // Firestore update (for sync)
+    if (auth.currentUser) {
+      const uid = auth.currentUser.uid;
+      const ref = doc(db, "prelimsResults", uid);
+      await setDoc(ref, { results: updated }, { merge: true });
+    }
+
+    // Navigate to actual test
+    navigate(`/tests/prelims/${subject}/${tab}/${test.id}`);
+  };
+
   return (
     <div className="flex min-h-screen bg-gradient-to-br from-black via-gray-900 to-black text-white pt-20">
       {/* Sidebar */}
@@ -181,9 +213,7 @@ export default function PrelimsTests() {
                     testsList.map((test, idx) => (
                       <button
                         key={test.id}
-                        onClick={() =>
-                          navigate(`/tests/prelims/${activeSubject}/${tab}/${test.id}`)
-                        }
+                        onClick={() => markAttempt(test, activeSubject, tab)}
                         className="w-full text-left px-3 py-2 rounded-lg text-sm bg-gray-900/60 hover:bg-cyan-600 hover:text-white transition"
                       >
                         {test.title || `Test ${idx + 1}`} →

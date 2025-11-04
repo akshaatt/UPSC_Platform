@@ -2,11 +2,11 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { db } from "../firebase";
-import { collection, getDocs } from "firebase/firestore";
+import { db, auth } from "../firebase";
+import { collection, getDocs, doc, setDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 
-// ✅ Topics list (frontend display names)
+/* ✅ Topics and Subtopics */
 const topicsList = [
   "Comprehension",
   "Interpersonal skills",
@@ -17,7 +17,6 @@ const topicsList = [
   "Data interpretation",
 ];
 
-// ✅ Map frontend names → Firestore keys
 const topicKeyMap = {
   "Comprehension": "comprehension",
   "Interpersonal skills": "interpersonal-skills",
@@ -29,7 +28,6 @@ const topicKeyMap = {
   "Complete Csat Tests": "complete-csat-tests",
 };
 
-// ✅ Maths Subtopics (display names)
 const mathsSubtopics = [
   "L.C.M & H.C.F",
   "Rational Numbers & Ordering",
@@ -60,7 +58,6 @@ const mathsSubtopics = [
   "Geometry",
 ];
 
-// ✅ Maths Subtopics → Firestore-safe keys
 const mathsKeyMap = {
   "L.C.M & H.C.F": "lcm-hcf",
   "Rational Numbers & Ordering": "rational-numbers",
@@ -97,35 +94,49 @@ export default function Csat() {
   const [activeTopic, setActiveTopic] = useState(null);
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(false);
-
   const navigate = useNavigate();
 
-  // ✅ Attempt checker (localStorage)
-  const isAttempted = (testId) => {
-    const attemptedTests = JSON.parse(localStorage.getItem("attemptedTests") || "[]");
-    return attemptedTests.includes(testId);
-  };
+  /* ✅ Helper: check if test attempted */
+  const attemptedTests = JSON.parse(localStorage.getItem("csatResults") || "[]");
+  const isAttempted = (testId) => attemptedTests.some((t) => t.testId === testId);
 
-  // ✅ When test opened → mark as attempted
-  const openTest = (testId) => {
-    const attemptedTests = JSON.parse(localStorage.getItem("attemptedTests") || "[]");
-    if (!attemptedTests.includes(testId)) {
-      attemptedTests.push(testId);
-      localStorage.setItem("attemptedTests", JSON.stringify(attemptedTests));
+  /* ✅ Handle test open */
+  const openTest = async (test) => {
+    // 🔹 Prepare local result record for Profile
+    const newAttempt = {
+      testId: test.id,
+      testName: test.title || activeTopic || "CSAT Test",
+      score: 0,
+      total: test.questions?.length || 0,
+      accuracy: 0,
+      time: "N/A",
+      attemptedAt: new Date().toISOString(),
+    };
+
+    const prev = JSON.parse(localStorage.getItem("csatResults") || "[]");
+    const updated = [...prev.filter((t) => t.testId !== test.id), newAttempt];
+    localStorage.setItem("csatResults", JSON.stringify(updated));
+
+    // 🔹 Sync to Firestore
+    if (auth.currentUser) {
+      const uid = auth.currentUser.uid;
+      const ref = doc(db, "csatResults", uid);
+      await setDoc(ref, { results: updated }, { merge: true });
     }
 
+    // 🔹 Navigate to quiz
     if (activeTopic === "Complete Csat Tests") {
-      navigate(`/tests/csat/completeCsatTests/general/${testId}`);
+      navigate(`/tests/csat/completeCsatTests/general/${test.id}`);
     } else if (mathsSubtopics.includes(activeTopic)) {
       const key = mathsKeyMap[activeTopic];
-      navigate(`/tests/csat/maths/${key}/${testId}`);
+      navigate(`/tests/csat/maths/${key}/${test.id}`);
     } else {
       const key = topicKeyMap[activeTopic];
-      navigate(`/tests/csat/${key}/general/${testId}`);
+      navigate(`/tests/csat/${key}/general/${test.id}`);
     }
   };
 
-  // ✅ Fetch Firestore tests
+  /* ✅ Fetch Firestore tests */
   useEffect(() => {
     if (!activeTopic) return;
     setLoading(true);
@@ -133,7 +144,6 @@ export default function Csat() {
     const loadTests = async () => {
       try {
         let q;
-
         if (activeTopic === "Complete Csat Tests") {
           q = collection(db, "csatQuizzes", "completeCsatTests", "tests");
         } else if (mathsSubtopics.includes(activeTopic)) {
@@ -158,7 +168,7 @@ export default function Csat() {
     loadTests();
   }, [activeTopic]);
 
-  // ✅ Search filter
+  /* ✅ Search filter */
   const filteredTopics = topicsList.filter((t) =>
     t.toLowerCase().includes(search.toLowerCase())
   );
@@ -205,7 +215,7 @@ export default function Csat() {
             </button>
           ))}
 
-          {/* 📌 Maths Dropdown */}
+          {/* 📘 Maths Dropdown */}
           <div>
             <button
               onClick={() => setMathsOpen(!mathsOpen)}
@@ -288,11 +298,13 @@ export default function Csat() {
                   key={test.id}
                   whileHover={{ scale: 1.08, rotate: 1 }}
                   transition={{ type: "spring", stiffness: 200 }}
-                  onClick={() => openTest(test.id)}
+                  onClick={() => openTest(test)}
                   className={`relative group cursor-pointer rounded-2xl p-6 
-                    ${isAttempted(test.id) 
-                      ? "bg-gradient-to-br from-green-900/70 via-gray-800/70 to-green-900/60 border border-green-500" 
-                      : "bg-gradient-to-br from-gray-900/80 via-gray-800/70 to-gray-900/80 border border-gray-700/70 hover:border-cyan-500"}
+                    ${
+                      isAttempted(test.id)
+                        ? "bg-gradient-to-br from-green-900/70 via-gray-800/70 to-green-900/60 border border-green-500"
+                        : "bg-gradient-to-br from-gray-900/80 via-gray-800/70 to-gray-900/80 border border-gray-700/70 hover:border-cyan-500"
+                    }
                     shadow-xl hover:shadow-cyan-500/20 transition-all duration-300`}
                 >
                   {/* Glow Background */}
@@ -308,13 +320,12 @@ export default function Csat() {
                       {test.description || "No description available"}
                     </p>
 
-                    {/* Extra Info row */}
+                    {/* Extra Info */}
                     <div className="flex items-center justify-between text-xs mt-4">
-                      <span className="flex items-center gap-1 text-gray-400">
+                      <span className="text-gray-400">
                         📝 {test.questions?.length || 0} Questions
                       </span>
 
-                      {/* ✅ Attempt Status */}
                       {isAttempted(test.id) ? (
                         <span className="px-2 py-0.5 text-[10px] rounded-full bg-green-600/30 text-green-300">
                           ✅ Attempted
